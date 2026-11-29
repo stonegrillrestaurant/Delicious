@@ -11,7 +11,14 @@ try{
 const token=req.headers.get("Authorization")?.replace(/^Bearer /i,"");if(!token)return reply({error:"Sign in required"},401);
 const auth=await db.auth.getUser(token);if(auth.error||!auth.data.user)return reply({error:"Invalid session"},401);
 const uid=auth.data.user.id;
-const staff=check(await db.from("cs_attendance_staff").select("*").eq("user_id",uid).eq("active",true).maybeSingle());if(!staff)return reply({error:"Not enrolled. Contact administrator."},403);
+let staff=check(await db.from("cs_attendance_staff").select("*").eq("user_id",uid).maybeSingle());
+if(!staff && auth.data.user.email_confirmed_at && auth.data.user.email?.toLowerCase()==="ninoxx@gmail.com" && !auth.data.user.is_anonymous){
+const existing=check(await db.from("cs_attendance_staff").select("user_id").eq("role","admin").limit(1));
+if(existing.length===0){
+const created=await db.from("cs_attendance_staff").insert({user_id:uid,display_name:"Courtside Administrator",role:"admin",active:true}).select().single();
+if(created.error){staff=check(await db.from("cs_attendance_staff").select("*").eq("user_id",uid).maybeSingle());if(!staff)throw new Error("Administrator enrollment failed");}else staff=created.data;
+}}
+if(!staff||!staff.active)return reply({error:"Not enrolled. Contact administrator."},403);
 const admin=staff.role==="admin";
 const b=await req.json();
 const today=day();
