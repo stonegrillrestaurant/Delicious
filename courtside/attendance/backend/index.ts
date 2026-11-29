@@ -18,7 +18,7 @@ if(existing.length===0){
 const created=await db.from("cs_attendance_staff").insert({user_id:uid,display_name:"Courtside Administrator",role:"admin",active:true}).select().single();
 if(created.error){staff=check(await db.from("cs_attendance_staff").select("*").eq("user_id",uid).maybeSingle());if(!staff)throw new Error("Administrator enrollment failed");}else staff=created.data;
 }}
-if(!staff||!staff.active)return reply({error:"Not enrolled. Contact administrator."},403);
+if(!staff||!staff.active||!auth.data.user.email_confirmed_at||auth.data.user.is_anonymous)return reply({error:"Verified, enrolled account required. Contact administrator."},403);
 const admin=staff.role==="admin";
 const b=await req.json();
 const today=day();
@@ -37,6 +37,36 @@ if(result.error){await db.storage.from("cs-attendance-selfies").remove([path]);t
 return reply({session:result.data});
 }
 if(!admin)return reply({error:"Admin required"},403);
+if(b.op==="enroll"){
+const email=typeof b.email==="string"?b.email.trim().toLowerCase():"";
+const name=typeof b.name==="string"?b.name.trim():"";
+if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||name.length<2||name.length>120||!["staff","admin"].includes(b.role))return reply({error:"Enter a valid name, email and role"},400);
+let target=null;
+for(let page=1;page<=100;page++){
+ const result=check(await db.auth.admin.listUsers({page,perPage:100}));
+ target=result.users.find((u:any)=>u.email?.toLowerCase()===email);
+ if(target||result.users.length<100)break;
+ if(page===100)throw Error("Account directory too large; contact support");
+}
+if(!target){
+ const created=check(await db.auth.admin.createUser({email,email_confirm:false}));
+ target=created.user;
+}
+if(!target||target.is_anonymous)throw Error("Unable to enroll account");
+const existing=check(await db.from("cs_attendance_staff").select("user_id").eq("user_id",target.id).maybeSingle());
+if(existing)return reply({error:"This employee is already enrolled"},409);
+check(await db.from("cs_attendance_staff").insert({user_id:target.id,display_name:name,role:b.role,active:true}));
+return reply({ok:true,email,name,role:b.role});
+}
+if(b.op==="employees"){
+ const rows=check(await db.from("cs_attendance_staff").select("user_id,display_name,role,active").order("display_name"));
+ const employees=await Promise.all(rows.map(async(row:any)=>{
+  const u=await db.auth.admin.getUserById(row.user_id);
+  return {...row,email:u.data?.user?.email??"",verified:!!u.data?.user?.email_confirmed_at};
+ }));
+ return reply({employees});
+}
+
 if(b.op==="report"){
 if(!/^\d{4}-\d{2}-\d{2}$/.test(b.day))return reply({error:"Invalid date"},400);
 const rows=check(await db.from("cs_attendance_sessions").select("*").eq("work_day",b.day).order("clock_in"));
