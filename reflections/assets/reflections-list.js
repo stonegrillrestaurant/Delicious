@@ -1,4 +1,5 @@
 window.REFLECTION_LINKS = [
+  {"title":"The Truth We Refuse to See","url":"/reflections/pages/the-truth-we-refuse-to-see/read.html"},
   {title:"Divine Hiddenness", url:"/reflections/pages/divine-hiddeness/read.html"},
   {title:"Creation of the Invisible", url:"/reflections/pages/creation-of-the-invisible/read.html"},
   {title:"The Subconscious Mind", url:"/reflections/pages/subconsciousmind/read.html"},
