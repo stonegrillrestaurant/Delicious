@@ -1336,8 +1336,11 @@
                     line('___________________'),
                     line('\\n\\n\\n\\n\\n')
                 ];
-                // Launch synchronously from the click to avoid iOS popup restrictions.
-                window.location.href = 'thermer://' + encodeURIComponent(JSON.stringify(entries));
+                const thermerUrl = 'thermer://' + encodeURIComponent(JSON.stringify(entries));
+                // Commit any voucher overlay dismissal before iOS suspends this page.
+                // Keep the handoff in the original click so iOS can open Thermer.
+                ReactDOM.flushSync(() => setReceiptToPrint(null));
+                window.location.href = thermerUrl;
             };
 
             const handlePrintReceipt = (req) => {
@@ -1794,7 +1797,7 @@
                                                                                     {req.status === 'Received' && <span className="text-emerald-600">RECEIVED<br/><small>{timestampLabel(req.receivedAt)}</small></span>}
                                                                                 </td>
                                                                                 <td className="p-3 text-center">
-                                                                                    {['Approved', 'Disbursed', 'Received', 'Printed'].includes(req.status) && <button onClick={() => handlePrintReceipt(req)} className="bg-slate-800 text-white px-3 py-1.5 rounded-lg text-[9px] font-black uppercase"><Printer className="w-3 h-3 inline mr-1"/> View Voucher</button>}
+                                                                                    {['Approved', 'Disbursed', 'Received', 'Printed'].includes(req.status) && <><button onClick={() => handlePrintReceipt(req)} className="bg-slate-800 text-white px-3 py-1.5 rounded-lg text-[9px] font-black uppercase"><Printer className="w-3 h-3 inline mr-1"/> View Voucher</button><button type="button" onClick={() => handleBluetoothCAVoucher(req)} className="ml-1 border border-slate-500 text-slate-700 px-3 py-1.5 rounded-lg text-[9px] font-bold">Print in Thermer</button></>}
                                                                                     {req.status === 'Disbursed' && req.requesterUid === user.uid && <button disabled={caBusy} onClick={() => handleConfirmCAReceived(req)} className="block mt-2 bg-emerald-600 text-white px-3 py-2 rounded-lg text-[9px] font-black uppercase">I received the cash</button>}
                                                                                 </td>
                                                                             </tr>
@@ -2084,7 +2087,7 @@
                                                                     {req.rejectedAt && <p>Rejected: {timestampLabel(req.rejectedAt)}</p>}
                                                                 </td>
                                                                 <td className="p-4 min-w-[170px]">
-                                                                    {['Approved', 'Disbursed', 'Received', 'Printed'].includes(req.status) && <button onClick={() => handlePrintReceipt(req)} className="block mt-2 border border-blue-600 text-blue-700 px-3 py-2 rounded-lg font-bold">Print or Save Voucher</button>}
+                                                                    {['Approved', 'Disbursed', 'Received', 'Printed'].includes(req.status) && <><button onClick={() => handlePrintReceipt(req)} className="block mt-2 border border-blue-600 text-blue-700 px-3 py-2 rounded-lg font-bold">Print or Save Voucher</button><button type="button" onClick={() => handleBluetoothCAVoucher(req)} className="block mt-2 border border-slate-500 text-slate-700 px-3 py-2 rounded-lg font-bold">Print in Thermer</button></>}
                                                                 </td>
                                                             </tr>
                                                         ))}
@@ -2103,7 +2106,7 @@
                                                         <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2"><span className="text-[10px] font-black uppercase text-slate-400">Status</span><strong className="text-sm">{req.status === 'Printed' ? 'Legacy printed' : req.status}</strong></div>
                                                         <details className="text-xs text-slate-500"><summary className="cursor-pointer font-bold text-slate-700">View dates and audit trail</summary><div className="mt-2 space-y-1 pl-2 border-l-2"><p>Requested: {timestampLabel(req.requestedAt || req.dateRequested)}</p><p>Approved: {timestampLabel(req.approvedAt || req.dateApproved)}</p><p>Recorded: {timestampLabel(req.recordedAt || req.approvedAt || req.dateApproved)}</p><p>Employee received: {timestampLabel(req.receivedAt)}</p>{req.rejectedAt && <p>Rejected: {timestampLabel(req.rejectedAt)}</p>}</div></details>
                                                         <div className="grid gap-2">
-                                                            {['Approved', 'Disbursed', 'Received', 'Printed'].includes(req.status) && <button onClick={() => handlePrintReceipt(req)} className="w-full bg-slate-900 text-white px-4 py-3 rounded-xl font-black uppercase text-xs flex items-center justify-center gap-2"><Printer className="w-4 h-4"/>Print or Save Voucher</button>}
+                                                            {['Approved', 'Disbursed', 'Received', 'Printed'].includes(req.status) && <><button onClick={() => handlePrintReceipt(req)} className="w-full bg-slate-900 text-white px-4 py-3 rounded-xl font-black uppercase text-xs flex items-center justify-center gap-2"><Printer className="w-4 h-4"/>Print or Save Voucher</button><button type="button" onClick={() => handleBluetoothCAVoucher(req)} className="w-full border border-slate-500 text-slate-700 px-4 py-3 rounded-xl font-bold text-xs">Print in Thermer</button></>}
                                                         </div>
                                                     </article>;
                                                 })}
@@ -2147,7 +2150,7 @@
                                                                     <td className="p-4 font-black uppercase text-slate-700">{employees.find(e=>normalizeId(e.id)===normalizeId(ca.empId))?.name || ca.empId} <span className="italic text-slate-400 font-normal ml-2">{ca.reason}</span></td>
                                                                     <td className={`p-4 text-right font-black ${ca.amount < 0 ? 'text-emerald-600' : 'text-red-500'}`}>{ca.amount < 0 ? '+' : '-'}₱{formatMoney(Math.abs(ca.amount))}</td>
                                                                     <td className="p-4 text-center">
-                                                                        {ca.amount > 0 && !ca.requestId && <button onClick={() => handlePrintReceipt({...ca, amount: Math.abs(ca.amount), status: 'Approved', approvedAt: ca.recordedAt, dateApproved: ca.date})} className="mr-2 border border-blue-600 text-blue-700 px-2 py-2 rounded-lg text-[9px] font-black uppercase"><Printer className="w-3 h-3 inline mr-1"/>Voucher</button>}
+                                                                        {ca.amount > 0 && !ca.requestId && <><button onClick={() => handlePrintReceipt({...ca, amount: Math.abs(ca.amount), status: 'Approved', approvedAt: ca.recordedAt, dateApproved: ca.date})} className="mr-2 border border-blue-600 text-blue-700 px-2 py-2 rounded-lg text-[9px] font-black uppercase"><Printer className="w-3 h-3 inline mr-1"/>Voucher</button><button type="button" onClick={() => handleBluetoothCAVoucher({...ca, amount: Math.abs(ca.amount), status: 'Approved', approvedAt: ca.recordedAt, dateApproved: ca.date})} className="mr-2 border border-slate-500 text-slate-700 px-2 py-2 rounded-lg text-[9px] font-bold">Print in Thermer</button></>}
                                                                         <button type="button" aria-label="Delete transaction" disabled={caBusy} onClick={() => handleDeleteLedgerEntry({ cashAdvanceId: ca.id, type: ca.amount < 0 ? 'C.A. Repayment' : 'Cash Advance', amount: ca.amount, date: ca.date })} className="p-2 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded disabled:opacity-50"><X className="w-3 h-3"/></button>
                                                                     </td>
                                                                 </tr>
