@@ -69,7 +69,10 @@ dialog{border:1px solid var(--bd);border-radius:16px;background:var(--card);colo
  <div class="card" id="opsCard" hidden><div id="ops"></div><div class="res" id="res"></div></div>
  <div class="card"><div class="ch"><h2>Inventory ledger</h2><div class="fl"><select id="flt"></select><button data-act="add">+ Add category</button></div></div><div id="inv"></div></div>
 </section>
-<section id="p-log" hidden><div class="card"><div class="ch"><h2>Activity log</h2></div><div class="scroll" id="act"></div><div class="note" id="anote"></div><button class="g" id="more" hidden style="width:100%;margin-top:10px">Show more</button></div></section>
+<section id="p-log" hidden>
+ <div class="card"><div class="ch"><h2>Daily stock summary</h2></div><div class="scroll" id="daily"></div></div>
+ <div class="card"><div class="ch"><h2>Activity log</h2></div><div class="scroll" id="act"></div><div class="note" id="anote"></div><button class="g" id="more" hidden style="width:100%;margin-top:10px">Show more</button></div>
+</section>
 </main>
 
 <div id="lk"><div class="card" style="width:min(92vw,360px)"><div style="text-align:center"><img src="logo.png" alt="Stone Grill" style="height:80px"><div class="sb">PANTRY STOCK</div></div><div class="note" id="lkn">Loading…</div>
@@ -135,7 +138,7 @@ const lastTxt=m=>m?'<b>'+fdate(mDate(m))+'</b> '+tm(m.ts):'—';
 function res(h,bad){const b=$('res');b.innerHTML=h;b.classList.toggle('bad',!!bad);b.classList.add('show');clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('show'),6000)}
 async function write(f){if(!me){lockUI();return}if(!db){alert('Storage unavailable.');return}try{await f()}catch(e){alert('Could not save: '+(e&&e.message||'error'))}}
 
-function render(){renderStrip();renderOps();renderInv();renderAct();
+function render(){renderStrip();renderOps();renderInv();renderDaily();renderAct();
  const names=cats.slice().sort(byName);$('flt').innerHTML='<option value="">All categories</option>'+names.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');$('flt').value=cats.some(c=>c.id===flt)?flt:'';}
 function renderStrip(){$('strip').innerHTML=cats.slice().sort(byName).map(c=>{const n=ordersOf(c);
  return `<div class="chip${c.id===sel?' on':''}" data-id="${c.id}"><div class="cn">${esc(c.name)}</div><div class="cs">${sTxt(c,Math.max(0,stock(c)),1)}</div><div class="co ${n<=0?'no':''}">${n}<small>${c.unitType==='weight'?'orders':'pcs'}</small></div><div class="cl"><span class="inn">▲ IN</span> ${lastTxt(last(c,1))}</div><div class="cl"><span class="outn">▼ OUT</span> ${lastTxt(last(c,0))}</div></div>`}).join('')||'<div class="empty" style="grid-column:1/-1">No categories yet.</div>'}
@@ -185,6 +188,27 @@ function renderInv(){const list=cats.filter(c=>!flt||c.id===flt).sort(byName);
    h=`<div class="hist"><div class="scroll"><table class="led"><thead><tr><th>Date / time</th><th>Type</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th></tr></thead><tbody>${rows.map(({m,bal})=>`<tr data-m="${m.id}"><td>${fdate(mDate(m))}<div class="sz">${tm(m.ts)}</div></td><td>${m.type==='new'?'Opening':m.type==='in'?'Stock in':'Sold'}</td><td class="num mono inn">${m.g>0?lb(m.label):''}</td><td class="num mono outn">${m.g<0?lb(m.label):''}</td><td class="num mono">${sTxt(c,Math.max(0,bal),1)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">No movements.</td></tr>'}</tbody></table></div>${me&&me.admin?'<div class="note">Admin: tap a row to correct or delete it.</div>':''}</div>`}
   return `<div class="irow" data-id="${c.id}"><div><div class="iname">${ex?'▾':'▸'} ${esc(c.name)} <button class="g" data-act="edit" data-id="${c.id}">✎</button></div><div class="isub"><b style="color:var(--tx);font-size:14px">${sTxt(c,Math.max(0,stock(c)),1)}</b> total · <span class="pill ${pcls(c)}">${n} ${c.unitType==='weight'?'order':'pc'}${n===1?'':'s'}</span></div><div class="isub">${[c.gpo>0?fmt(c.gpo)+' g/order':'',c.gpp>0?fmt(c.gpp)+' g/pc':''].filter(Boolean).join(' · ')}</div></div>
   <div class="itot"><div class="inn">In: ${sTxt(c,tin(c),1)}</div><div class="outn">Out: ${sTxt(c,tout(c),1)}</div></div></div>${h}`}).join('')||'<div class="empty">No categories yet.</div>'}
+
+const dailyDate=new Intl.DateTimeFormat('en-PH',{year:'numeric',month:'short',day:'numeric'});
+function renderDaily(){
+ const days=new Map(),categories=new Map(cats.map(c=>[c.id,c]));
+ for(const m of moves){
+  const g=Number(m.g),date=mDate(m),c=categories.get(m.catId);
+  if(!c||!Number.isFinite(g)||!g||!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
+  if(!days.has(date))days.set(date,new Map());
+  const totals=days.get(date);
+  if(!totals.has(c.id))totals.set(c.id,{c,in:0,out:0});
+  const row=totals.get(c.id);
+  if(g>0)row.in+=g;else row.out-=g;
+ }
+ const rows=[...days.keys()].sort().reverse().flatMap(date=>{
+  const [year,month,day]=date.split('-').map(Number);
+  const label=dailyDate.format(new Date(year,month-1,day));
+  return [...days.get(date).values()].sort((a,b)=>byName(a.c,b.c)).map(({c,in:stockIn,out:stockOut})=>
+   `<tr><td>${label}<div><b>${esc(c.name)}</b></div></td><td class="num mono inn">${sTxt(c,stockIn,1)}</td><td class="num mono outn">${sTxt(c,stockOut,1)}</td></tr>`);
+ });
+ $('daily').innerHTML=rows.length?`<table class="led"><thead><tr><th scope="col">Date / category</th><th scope="col" class="num">Total stock in</th><th scope="col" class="num">Total stock out</th></tr></thead><tbody>${rows.join('')}</tbody></table>`:'<div class="empty">No stock movements yet.</div>';
+}
 
 function renderAct(){const all=moves.slice().sort((a,b)=>mDate(b).localeCompare(mDate(a))||b.ts-a.ts),L=all.slice(0,lim);$('more').hidden=all.length<=lim;$('anote').textContent=(me&&me.admin)?'Admin: tap an entry to correct or delete it.':'';
  $('act').innerHTML=L.length?`<table class="led"><thead><tr><th>Date / what</th><th class="num">In (+)</th><th class="num">Out (−)</th></tr></thead><tbody>${L.map(m=>`<tr data-m="${m.id}"><td><b>${esc(m.catName)}</b> <span class="sz">${m.type==='new'?'opening':''}</span><div class="sz"><b style="color:var(--tx)">${fdate(mDate(m))}</b> · ${tm(m.ts)} · ${esc(m.by||'—')}</div></td><td class="num mono inn">${m.g>0?lb(m.label):''}</td><td class="num mono outn">${m.g<0?lb(m.label):''}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No activity yet.</div>'}
