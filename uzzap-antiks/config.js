@@ -1,2 +1,2 @@
-window.SUPABASE_URL = 'YOUR_SUPABASE_URL'
-window.SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY'
+window.SUPABASE_URL = 'https://uzidancipwkxloybahua.supabase.co'
+window.SUPABASE_ANON_KEY = 'sb_publishable_CD7XYCM6iWz8mtCPErF5zQ_gaDN8Gs0'

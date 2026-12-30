@@ -212,6 +212,19 @@ function start(session) {
 
 try {
   db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  {
+    const controls = [$('#google'), $('#signin button')]
+    controls.forEach(button => button.disabled = true)
+    db.rpc('uzzap_ready').then(({ data, error }) => {
+      if (data !== true) {
+        report(error?.code === 'PGRST202'
+          ? 'Chat setup is in progress. Sign-in is temporarily unavailable.'
+          : 'Could not connect to chat. Please refresh to retry.')
+        return
+      }
+      controls.forEach(button => button.disabled = false)
+    })
+  }
   db.auth.onAuthStateChange((event, session) => {
     if (session || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT')
       setTimeout(() => start(session), 0)

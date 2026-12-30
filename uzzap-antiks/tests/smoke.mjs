@@ -37,6 +37,7 @@ const { window: w } = new JSDOM(read('index.html'), {
 let event
 const rows = []
 const mock = {
+  rpc: async () => ({ data: true }),
   auth: {
     onAuthStateChange: (f) => f('INITIAL_SESSION', { user: { id: 'me' } }),
   },

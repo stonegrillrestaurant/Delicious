@@ -1,4 +1,17 @@
 begin;
+-- Require a fresh project and prevent registrations during setup.
+lock table auth.users in share row exclusive mode;
+do $$
+begin
+ if exists (select 1 from auth.users) then
+   raise exception 'Existing Auth users found. Review accounts before installing chat.';
+ end if;
+end $$;
+
+create function public.uzzap_ready() returns boolean language sql stable
+security invoker set search_path = '' as $$ select true $$;
+grant execute on function public.uzzap_ready() to anon, authenticated;
+
 create table public.profiles (
  id uuid primary key references auth.users on delete cascade,
  email text, display_name text, avatar_url text,
